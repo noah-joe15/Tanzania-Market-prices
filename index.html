@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market Prices | TANTRADE</title>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  .hero{background:linear-gradient(180deg,#e4eafa,var(--bg));text-align:center;padding:36px 12px 20px}
+  .hero p{max-width:560px;margin:8px auto 0}
+  .filters{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-bottom:16px}
+  .filters label{margin-top:0}
+  .price{font-weight:700;color:var(--navy);white-space:nowrap}
+  .sw{color:var(--muted);font-size:.8rem}
+  .empty{text-align:center;padding:28px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <img src="assets/img/coat-of-arms.png" alt="Coat of arms">
+  <div class="brand"><img src="assets/img/tantrade-logo.png" alt="TANTRADE"><span>Tanzania Trade Development Authority</span></div>
+  <a class="btn" href="login.html">Sign In</a>
+</header>
+
+<section class="hero">
+  <h1>Market Prices</h1>
+  <p class="muted">Latest verified prices of food commodities in Tanzanian markets. Prices are in TZS.</p>
+</section>
+
+<main class="container">
+  <div class="card">
+    <div class="filters">
+      <div><label for="region">Region</label><select id="region"></select></div>
+      <div><label for="market">Market</label><select id="market"></select></div>
+      <div><label for="q">Search commodity</label><input id="q" type="search" placeholder="e.g. onions, vitunguu"></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Commodity</th><th>Market</th><th>Price</th><th>Date</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="4" class="empty">Loading prices…</td></tr></tbody>
+      </table>
+    </div>
+    <p class="muted" id="note" style="margin-top:10px"></p>
+  </div>
+</main>
+
+<footer class="footer">
+  <div class="grid">
+    <div><strong>Contact</strong><br>support@tantrade.go.tz</div>
+    <div><strong>Legal</strong><br>Legal Declarations<br>Copyright Notice</div>
+  </div>
+</footer>
+<div class="copy">Copyright © 2026 Tanzania Trade Development Authority</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="assets/js/supabase.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let rows = [];
+
+async function init() {
+  const { data: regions, error } = await db.from('mp_regions').select('id,name').eq('active', true).order('name');
+  if (error || !regions.length) { $('rows').innerHTML = '<tr><td colspan="4" class="empty">Prices are not available right now.</td></tr>'; return; }
+  $('region').innerHTML = regions.map(r => `<option value="${esc(r.name)}" data-id="${r.id}">${esc(r.name)}</option>`).join('');
+  await loadMarkets();
+}
+
+async function loadMarkets() {
+  const id = $('region').selectedOptions[0].dataset.id;
+  const { data } = await db.from('mp_markets').select('id,name').eq('region_id', id).eq('active', true).order('name');
+  $('market').innerHTML = '<option value="">All markets</option>' + (data || []).map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
+  await loadPrices();
+}
+
+async function loadPrices() {
+  let q = db.from('mp_latest_prices').select('*').eq('region', $('region').value).order('name_en');
+  if ($('market').value) q = q.eq('market_id', $('market').value);
+  const { data, error } = await q;
+  rows = error ? [] : data;
+  render();
+}
+
+function render() {
+  const term = $('q').value.trim().toLowerCase();
+  const list = rows.filter(r => !term || (r.name_en + ' ' + (r.name_sw || '')).toLowerCase().includes(term));
+  if (!list.length) { $('rows').innerHTML = '<tr><td colspan="4" class="empty">No prices found.</td></tr>'; $('note').textContent = ''; return; }
+  $('rows').innerHTML = list.map(r => `
+    <tr>
+      <td>${esc(r.name_en)}${r.name_sw ? `<div class="sw">${esc(r.name_sw)}</div>` : ''}</td>
+      <td>${esc(r.market)}</td>
+      <td class="price">${fmtTZS(r.price)} / ${esc(r.unit)}</td>
+      <td>${esc(r.price_date)}</td>
+    </tr>`).join('');
+  const latest = list.map(r => r.price_date).sort().pop();
+  $('note').textContent = `Last updated: ${latest}`;
+}
+
+$('region').addEventListener('change', loadMarkets);
+$('market').addEventListener('change', loadPrices);
+$('q').addEventListener('input', render);
+init();
+</script>
+</body>
+</html>
