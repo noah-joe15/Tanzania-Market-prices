@@ -9,7 +9,7 @@ const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 async function getSessionProfile() {
   const { data: { session } } = await db.auth.getSession();
   if (!session) return null;
-  const { data } = await db.from('profiles').select('*').eq('id', session.user.id).single();
+  const { data } = await db.from('mp_profiles').select('*').eq('id', session.user.id).single();
   return data;
 }
 
