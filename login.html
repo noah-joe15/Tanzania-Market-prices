@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in | TANTRADE Market Prices</title>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  .login-wrap{min-height:calc(100vh - 140px);display:grid;place-items:center;padding:24px 12px}
+  .login-card{width:min(100%,420px);text-align:center}
+  .login-card img.crest{height:64px;margin:0 auto 10px}
+  .login-card img.logo{height:46px;margin:0 auto 14px}
+  .login-card form{text-align:left;margin-top:14px}
+  .login-card .btn{width:100%;margin-top:18px}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <img src="assets/img/coat-of-arms.png" alt="Coat of arms">
+  <div class="brand"><img src="assets/img/tantrade-logo.png" alt="TANTRADE"><span>Tanzania Trade Development Authority</span></div>
+  <a class="btn outline" href="index.html">Prices</a>
+</header>
+
+<main class="login-wrap">
+  <div class="card login-card">
+    <h1>Market Prices</h1>
+    <p class="muted">Sign in as an administrator or price collector</p>
+    <div id="msg"></div>
+    <form id="form">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button class="btn" id="btn" type="submit">Sign in</button>
+    </form>
+  </div>
+</main>
+
+<div class="copy">Copyright © 2026 Tanzania Trade Development Authority</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="assets/js/supabase.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const show = (t, ok) => { $('msg').innerHTML = t ? `<div class="msg ${ok ? 'ok' : 'err'}"></div>` : ''; if (t) $('msg').firstChild.textContent = t; };
+const go = p => location.href = p.role === 'admin' ? 'admin.html' : 'collect.html';
+
+// Already signed in? Skip the form.
+(async () => { const p = await getSessionProfile(); if (p && p.active) go(p); })();
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('btn').disabled = true; show('');
+  const { error } = await db.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+  if (error) { show('Wrong email or password.'); $('btn').disabled = false; return; }
+  const p = await getSessionProfile();
+  if (!p || !p.active) {
+    await db.auth.signOut();
+    show('This account has no access to the Market Prices system. Contact the administrator.');
+    $('btn').disabled = false; return;
+  }
+  go(p);
+});
+</script>
+</body>
+</html>
