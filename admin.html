@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin | TANTRADE Market Prices</title>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  .tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:16px}
+  .tab{white-space:nowrap}
+  .tab.on{background:var(--blue);color:#fff}
+  section.panel{display:none} section.panel.on{display:block}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:12px}
+  .row>div{flex:1 1 150px}
+  .row label{margin-top:0}
+  .sm{padding:5px 14px;font-size:.8rem}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <img src="assets/img/coat-of-arms.png" alt="Coat of arms">
+  <div class="brand"><img src="assets/img/tantrade-logo.png" alt="TANTRADE"><span>Market Prices · Admin</span></div>
+  <div><a class="btn outline sm" href="collect.html">Enter prices</a> <button class="btn outline sm" id="logout" type="button">Sign out</button></div>
+</header>
+
+<main class="container">
+  <div id="msg"></div>
+  <div class="tabs" id="tabs">
+    <button class="btn outline tab on" data-tab="review">Review <span id="pc"></span></button>
+    <button class="btn outline tab" data-tab="prices">All prices</button>
+    <button class="btn outline tab" data-tab="markets">Markets</button>
+    <button class="btn outline tab" data-tab="commodities">Commodities</button>
+    <button class="btn outline tab" data-tab="people">Collectors</button>
+  </div>
+
+  <!-- REVIEW -->
+  <section class="panel on card" id="review">
+    <h2>Pending prices</h2>
+    <div class="bar"><button class="btn green sm" id="approveAll" type="button">Approve all shown</button></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Date</th><th>Market</th><th>Commodity</th><th>Price</th><th>By</th><th></th></tr></thead>
+      <tbody id="pendingRows"></tbody></table></div>
+  </section>
+
+  <!-- ALL PRICES + EXPORT -->
+  <section class="panel card" id="prices">
+    <h2>All prices</h2>
+    <div class="row">
+      <div><label>From</label><input type="date" id="from"></div>
+      <div><label>To</label><input type="date" id="to"></div>
+      <div><label>Status</label><select id="st"><option value="">All</option><option>approved</option><option>pending</option><option>rejected</option></select></div>
+      <div><button class="btn sm" id="load" type="button">Load</button> <button class="btn green sm" id="xls" type="button">Export Excel</button></div>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Date</th><th>Market</th><th>Commodity</th><th>Price</th><th>Status</th></tr></thead>
+      <tbody id="allRows"></tbody></table></div>
+    <p class="muted">Shows up to 500 rows.</p>
+  </section>
+
+  <!-- MARKETS -->
+  <section class="panel card" id="markets">
+    <h2>Regions</h2>
+    <p class="muted">Switch a region on to show it on the public board.</p>
+    <div class="table-wrap"><table><thead><tr><th>Region</th><th>Public</th><th></th></tr></thead><tbody id="regionRows"></tbody></table></div>
+    <h2 style="margin-top:22px">Markets</h2>
+    <div class="row">
+      <div><label>Region</label><select id="mRegion"></select></div>
+      <div><label>Market name</label><input id="mName"></div>
+      <div><button class="btn sm" id="addMarket" type="button">Add market</button></div>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Market</th><th>Region</th><th>Active</th><th></th></tr></thead><tbody id="marketRows"></tbody></table></div>
+  </section>
+
+  <!-- COMMODITIES -->
+  <section class="panel card" id="commodities">
+    <h2>Commodities</h2>
+    <div class="row">
+      <div><label>English name</label><input id="cEn"></div>
+      <div><label>Swahili name</label><input id="cSw"></div>
+      <div><label>Category</label><input id="cCat" value="Vegetables"></div>
+      <div><label>Unit</label><select id="cUnit"><option>kg</option><option>bag</option><option>piece</option><option>bunch</option></select></div>
+      <div><button class="btn sm" id="addCom" type="button">Add</button></div>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Name</th><th>Category</th><th>Unit</th><th>Active</th><th></th></tr></thead><tbody id="comRows"></tbody></table></div>
+  </section>
+
+  <!-- COLLECTORS -->
+  <section class="panel card" id="people">
+    <h2>Collectors and admins</h2>
+    <p class="muted">First create the user in Supabase → Authentication → Users, then give them access here with the same email.</p>
+    <div class="row">
+      <div><label>Email</label><input id="pEmail" type="email"></div>
+      <div><label>Full name</label><input id="pName"></div>
+      <div><label>Market</label><select id="pMarket"></select></div>
+      <div><label>Role</label><select id="pRole"><option value="collector">Collector</option><option value="admin">Admin</option></select></div>
+      <div><button class="btn sm" id="addPerson" type="button">Save access</button></div>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Market</th><th>Active</th><th></th></tr></thead><tbody id="peopleRows"></tbody></table></div>
+  </section>
+</main>
+<div class="copy">Copyright © 2026 Tanzania Trade Development Authority</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="assets/js/supabase.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let me, regions = [], markets = [], pendingIds = [], lastRows = [];
+
+function show(text, ok) {
+  const b = $('msg'); b.innerHTML = '';
+  if (!text) return;
+  const d = document.createElement('div'); d.className = 'msg ' + (ok ? 'ok' : 'err'); d.textContent = text; b.appendChild(d);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+const fail = (e, what) => { show(what + ': ' + (e.message || 'failed')); return true; };
+
+/* ---------- Tabs ---------- */
+$('tabs').addEventListener('click', e => {
+  const t = e.target.closest('.tab'); if (!t) return;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b === t));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === t.dataset.tab));
+  ({ review: loadPending, prices: loadAll, markets: loadMarkets, commodities: loadCommodities, people: loadPeople })[t.dataset.tab]();
+});
+
+/* ---------- Review ---------- */
+async function loadPending() {
+  const { data, error } = await db.from('mp_prices')
+    .select('id,price,unit,price_date,mp_markets(name),mp_commodities(name_en),mp_profiles(full_name)')
+    .eq('status', 'pending').order('created_at').limit(500);
+  if (error) return fail(error, 'Load');
+  pendingIds = data.map(r => r.id);
+  $('pc').textContent = data.length ? '(' + data.length + ')' : '';
+  $('pendingRows').innerHTML = data.length ? data.map(r => `
+    <tr><td>${esc(r.price_date)}</td><td>${esc(r.mp_markets?.name)}</td><td>${esc(r.mp_commodities?.name_en)}</td>
+    <td>${fmtTZS(r.price)} / ${esc(r.unit)}</td><td>${esc(r.mp_profiles?.full_name)}</td>
+    <td><button class="btn green sm" data-act="approved" data-id="${r.id}">Approve</button>
+        <button class="btn danger sm" data-act="rejected" data-id="${r.id}">Reject</button></td></tr>`).join('')
+    : '<tr><td colspan="6" class="muted">Nothing waiting for review.</td></tr>';
+}
+async function setStatus(ids, status) {
+  if (!ids.length) return;
+  const { error } = await db.from('mp_prices').update({ status }).in('id', ids);
+  if (error) return fail(error, 'Update');
+  show(ids.length + ' price(s) ' + status + '.', true); loadPending();
+}
+$('pendingRows').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]'); if (b) setStatus([Number(b.dataset.id)], b.dataset.act);
+});
+$('approveAll').addEventListener('click', () => {
+  if (pendingIds.length && confirm('Approve all ' + pendingIds.length + ' pending prices?')) setStatus(pendingIds, 'approved');
+});
+
+/* ---------- All prices + Excel ---------- */
+async function loadAll() {
+  let q = db.from('mp_prices')
+    .select('price,unit,price_date,status,mp_markets(name,mp_regions(name)),mp_commodities(name_en)')
+    .order('price_date', { ascending: false }).limit(500);
+  if ($('from').value) q = q.gte('price_date', $('from').value);
+  if ($('to').value) q = q.lte('price_date', $('to').value);
+  if ($('st').value) q = q.eq('status', $('st').value);
+  const { data, error } = await q;
+  if (error) return fail(error, 'Load');
+  lastRows = data;
+  $('allRows').innerHTML = data.length ? data.map(r => `
+    <tr><td>${esc(r.price_date)}</td><td>${esc(r.mp_markets?.name)}</td><td>${esc(r.mp_commodities?.name_en)}</td>
+    <td>${fmtTZS(r.price)} / ${esc(r.unit)}</td><td><span class="badge ${esc(r.status)}">${esc(r.status)}</span></td></tr>`).join('')
+    : '<tr><td colspan="5" class="muted">No prices match.</td></tr>';
+}
+$('load').addEventListener('click', loadAll);
+$('xls').addEventListener('click', () => {
+  if (!lastRows.length) return show('Load some prices first.');
+  const sheet = lastRows.map(r => ({ Date: r.price_date, Region: r.mp_markets?.mp_regions?.name, Market: r.mp_markets?.name,
+    Commodity: r.mp_commodities?.name_en, Price_TZS: r.price, Unit: r.unit, Status: r.status }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sheet), 'Prices');
+  XLSX.writeFile(wb, 'market-prices-' + new Date().toISOString().slice(0, 10) + '.xlsx');
+});
+
+/* ---------- Markets + regions ---------- */
+async function loadMarkets() {
+  const [r, m] = await Promise.all([
+    db.from('mp_regions').select('*').order('name'),
+    db.from('mp_markets').select('id,name,active,mp_regions(name)').order('name')
+  ]);
+  if (r.error || m.error) return fail(r.error || m.error, 'Load');
+  regions = r.data; markets = m.data;
+  $('regionRows').innerHTML = regions.map(x => `<tr><td>${esc(x.name)}</td><td>${x.active ? 'Yes' : 'No'}</td>
+    <td><button class="btn outline sm" data-t="mp_regions" data-id="${x.id}" data-v="${!x.active}">${x.active ? 'Turn off' : 'Turn on'}</button></td></tr>`).join('');
+  $('mRegion').innerHTML = regions.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('');
+  $('marketRows').innerHTML = markets.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.mp_regions?.name)}</td><td>${x.active ? 'Yes' : 'No'}</td>
+    <td><button class="btn outline sm" data-t="mp_markets" data-id="${x.id}" data-v="${!x.active}">${x.active ? 'Disable' : 'Enable'}</button></td></tr>`).join('');
+}
+$('addMarket').addEventListener('click', async () => {
+  const name = $('mName').value.trim(); if (!name) return show('Enter a market name.');
+  const { error } = await db.from('mp_markets').insert({ region_id: Number($('mRegion').value), name });
+  if (error) return fail(error, 'Add market');
+  $('mName').value = ''; show('Market added.', true); loadMarkets();
+});
+
+/* ---------- Commodities ---------- */
+async function loadCommodities() {
+  const { data, error } = await db.from('mp_commodities').select('*').order('category').order('name_en');
+  if (error) return fail(error, 'Load');
+  $('comRows').innerHTML = data.map(c => `<tr><td>${esc(c.name_en)}<div class="muted">${esc(c.name_sw)}</div></td><td>${esc(c.category)}</td><td>${esc(c.unit)}</td><td>${c.active ? 'Yes' : 'No'}</td>
+    <td><button class="btn outline sm" data-t="mp_commodities" data-id="${c.id}" data-v="${!c.active}">${c.active ? 'Disable' : 'Enable'}</button></td></tr>`).join('');
+}
+$('addCom').addEventListener('click', async () => {
+  const name_en = $('cEn').value.trim(); if (!name_en) return show('Enter the English name.');
+  const { error } = await db.from('mp_commodities').insert({ name_en, name_sw: $('cSw').value.trim(), category: $('cCat').value.trim() || 'General', unit: $('cUnit').value });
+  if (error) return fail(error, 'Add commodity');
+  $('cEn').value = $('cSw').value = ''; show('Commodity added.', true); loadCommodities();
+});
+
+/* ---------- Collectors ---------- */
+async function loadPeople() {
+  const [p, m] = await Promise.all([
+    db.from('mp_profiles').select('id,full_name,role,active,mp_markets(name)').order('full_name'),
+    db.from('mp_markets').select('id,name').eq('active', true).order('name')
+  ]);
+  if (p.error || m.error) return fail(p.error || m.error, 'Load');
+  $('pMarket').innerHTML = '<option value="">No fixed market</option>' + m.data.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('');
+  $('peopleRows').innerHTML = p.data.map(x => `<tr><td>${esc(x.full_name)}</td><td>${esc(x.role)}</td><td>${esc(x.mp_markets?.name)}</td><td>${x.active ? 'Yes' : 'No'}</td>
+    <td>${x.id === me.id ? '' : `<button class="btn outline sm" data-t="mp_profiles" data-id="${x.id}" data-v="${!x.active}">${x.active ? 'Disable' : 'Enable'}</button>`}</td></tr>`).join('');
+}
+$('addPerson').addEventListener('click', async () => {
+  const email = $('pEmail').value.trim(); if (!email) return show('Enter the email.');
+  const { error } = await db.rpc('mp_add_collector', { p_email: email, p_name: $('pName').value.trim() || email,
+    p_market: $('pMarket').value ? Number($('pMarket').value) : null, p_role: $('pRole').value });
+  if (error) return fail(error, 'Save access');
+  $('pEmail').value = $('pName').value = ''; show('Access saved.', true); loadPeople();
+});
+
+/* ---------- Shared enable/disable toggle ---------- */
+document.querySelector('main').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-t]'); if (!b) return;
+  const { error } = await db.from(b.dataset.t).update({ active: b.dataset.v === 'true' }).eq('id', b.dataset.id);
+  if (error) return fail(error, 'Update');
+  ({ mp_regions: loadMarkets, mp_markets: loadMarkets, mp_commodities: loadCommodities, mp_profiles: loadPeople })[b.dataset.t]();
+});
+
+$('logout').addEventListener('click', async () => { await db.auth.signOut(); location.href = 'login.html'; });
+(async () => { me = await requireRole(['admin']); if (me) loadPending(); })();
+</script>
+</body>
+</html>
