@@ -1,10 +1,10 @@
 // Use the anon (public) key ONLY. Never put the service_role key in this repo.
-const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
-const SUPABASE_ANON_KEY = 'YOUR-ANON-KEY';
+const SUPABASE_URL = 'https://YOUR-PROJECT-REF.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_fPQv-AVElgzLpR66Wmr4cA_Yx9hzZVf';
 
 // Each page loads this first:
 // <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const db = supabase.createClient('https://YOUR-PROJECT-REF.supabase.co', 'sb_publishable_fPQv-AVElgzLpR66Wmr4cA_Yx9hzZVf');
 
 async function getSessionProfile() {
   const { data: { session } } = await db.auth.getSession();
