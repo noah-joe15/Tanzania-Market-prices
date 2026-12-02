@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enter Prices | TANTRADE Market Prices</title>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  .who{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .item{display:grid;grid-template-columns:1fr 110px 90px;gap:8px;align-items:end;padding:10px 0;border-bottom:1px solid var(--border)}
+  .item:last-child{border-bottom:0}
+  .item .name{font-weight:600}
+  .item .sw{display:block;font-weight:400;color:var(--muted);font-size:.8rem}
+  .item label{display:none;margin:0}
+  .actions{position:sticky;bottom:0;background:var(--card);padding:12px 0 4px;margin-top:8px}
+  .actions .btn{width:100%}
+  @media(max-width:520px){.item{grid-template-columns:1fr 1fr}.item .name{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <img src="assets/img/coat-of-arms.png" alt="Coat of arms">
+  <div class="brand"><img src="assets/img/tantrade-logo.png" alt="TANTRADE"><span>Market Prices</span></div>
+  <button class="btn outline" id="logout" type="button">Sign out</button>
+</header>
+
+<main class="container">
+  <div class="who">
+    <div><h1>Enter today's prices</h1><p class="muted" id="hello"></p></div>
+  </div>
+  <div id="msg"></div>
+
+  <form class="card" id="form">
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
+      <div><label for="market" style="margin-top:0">Market</label><select id="market" required></select></div>
+      <div><label for="date" style="margin-top:0">Date</label><input id="date" type="date" required></div>
+    </div>
+    <h2 style="margin-top:20px">Prices (TZS)</h2>
+    <p class="muted">Fill only the commodities you checked. Leave the rest empty.</p>
+    <div id="items"></div>
+    <div class="actions"><button class="btn green" id="save" type="submit">Submit prices</button></div>
+  </form>
+
+  <div class="card" style="margin-top:20px">
+    <h2>My recent submissions</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Date</th><th>Market</th><th>Commodity</th><th>Price</th><th>Status</th></tr></thead>
+        <tbody id="recent"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<div class="copy">Copyright © 2026 Tanzania Trade Development Authority</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="assets/js/supabase.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const UNITS = ['kg', 'bag', 'piece', 'bunch'];
+let me, commodities = [];
+
+function show(text, ok) {
+  const box = $('msg'); box.innerHTML = '';
+  if (!text) return;
+  const d = document.createElement('div'); d.className = 'msg ' + (ok ? 'ok' : 'err'); d.textContent = text; box.appendChild(d);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function init() {
+  me = await requireRole(['collector', 'admin']);
+  if (!me) return;
+  $('hello').textContent = 'Signed in as ' + (me.full_name || 'collector');
+  $('date').value = $('date').max = new Date().toISOString().slice(0, 10);
+
+  const [{ data: markets }, { data: coms }] = await Promise.all([
+    db.from('mp_markets').select('id,name,mp_regions(name)').eq('active', true).order('name'),
+    db.from('mp_commodities').select('*').eq('active', true).order('category').order('name_en')
+  ]);
+  $('market').innerHTML = '<option value="">Select market…</option>' +
+    (markets || []).map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.mp_regions?.name)})</option>`).join('');
+  if (me.market_id) $('market').value = me.market_id;
+
+  commodities = coms || [];
+  $('items').innerHTML = commodities.map(c => `
+    <div class="item">
+      <div class="name">${esc(c.name_en)}<span class="sw">${esc(c.name_sw)}</span></div>
+      <div><label for="p${c.id}">Price</label><input id="p${c.id}" data-id="${c.id}" class="price-in" type="number" inputmode="decimal" min="1" step="any" placeholder="Price"></div>
+      <div><label for="u${c.id}">Unit</label><select id="u${c.id}">
+        ${UNITS.map(u => `<option ${u === c.unit ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+    </div>`).join('');
+  loadRecent();
+}
+
+async function loadRecent() {
+  const { data } = await db.from('mp_prices')
+    .select('price,unit,price_date,status,mp_markets(name),mp_commodities(name_en)')
+    .eq('collector_id', me.id).order('created_at', { ascending: false }).limit(15);
+  $('recent').innerHTML = (data && data.length) ? data.map(r => `
+    <tr><td>${esc(r.price_date)}</td><td>${esc(r.mp_markets?.name)}</td><td>${esc(r.mp_commodities?.name_en)}</td>
+    <td>${fmtTZS(r.price)} / ${esc(r.unit)}</td><td><span class="badge ${esc(r.status)}">${esc(r.status)}</span></td></tr>`).join('')
+    : '<tr><td colspan="5" class="muted">No submissions yet.</td></tr>';
+}
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault(); show('');
+  const rows = [...document.querySelectorAll('.price-in')]
+    .filter(i => i.value !== '')
+    .map(i => ({
+      market_id: Number($('market').value), commodity_id: Number(i.dataset.id),
+      price: Number(i.value), unit: $('u' + i.dataset.id).value, price_date: $('date').value
+    }));
+  if (!$('market').value) return show('Please select a market.');
+  if (!rows.length) return show('Enter at least one price.');
+  if (rows.some(r => !(r.price > 0))) return show('Prices must be greater than zero.');
+
+  $('save').disabled = true;
+  const { error } = await db.from('mp_prices').insert(rows);
+  $('save').disabled = false;
+  if (error) return show('Could not save prices. Check your connection and try again.');
+  document.querySelectorAll('.price-in').forEach(i => i.value = '');
+  show(rows.length + ' price(s) submitted. They will appear publicly once approved by the admin.', true);
+  loadRecent();
+});
+
+$('logout').addEventListener('click', async () => { await db.auth.signOut(); location.href = 'login.html'; });
+init();
+</script>
+</body>
+</html>
